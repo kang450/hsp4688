@@ -1,14 +1,22 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type View = 'explore' | 'dashboard' | 'mall' | 'me' | 'cart' | 'product' | 'trace' | 'shop';
 type Product = { id: string; name: string; tea: string; origin: string; factory: string; price: number; story: string };
+type StoreSku = { id: string; name: string; spec: string; category: string; price: number; stock: number; status: '在售' | '库存预警' | '草稿' | '已下架'; updated: string; productId: string };
 
 const products: Product[] = [
   { id: 'anxi-tieguanyin', name: '云岭 · 清香铁观音', tea: '乌龙茶', origin: '福建 · 安溪 · 西坪', factory: '溪谷制茶所', price: 168, story: '沿着安溪西坪的晨雾，把兰花香、岩韵与细密回甘封存在一盏茶里。' },
   { id: 'anxi-nongxiang', name: '古厝 · 浓香铁观音', tea: '乌龙茶', origin: '福建 · 安溪 · 感德', factory: '古厝茶作', price: 228, story: '炭火慢焙让茶汤更沉稳，像山间古厝的木窗，留下温暖、厚实的尾韵。' },
   { id: 'anxi-benshan', name: '溪畔 · 本山茶', tea: '乌龙茶', origin: '福建 · 安溪 · 龙涓', factory: '溪畔茶研', price: 138, story: '清透的花香与轻柔的山野感，适合从第一泡开始慢慢认识安溪。' },
+];
+
+const initialStoreSkus: StoreSku[] = [
+  { id: 'SKU-ANX-01', name: '云岭 · 清香铁观音', spec: '50g / 清香型', category: '乌龙茶', price: 168, stock: 126, status: '在售', updated: '今天 08:42', productId: 'anxi-tieguanyin' },
+  { id: 'SKU-ANX-02', name: '古厝 · 浓香铁观音', spec: '50g / 浓香型', category: '乌龙茶', price: 228, stock: 28, status: '库存预警', updated: '昨天 16:20', productId: 'anxi-nongxiang' },
+  { id: 'SKU-ANX-03', name: '溪畔 · 本山茶', spec: '50g / 春茶', category: '乌龙茶', price: 138, stock: 64, status: '在售', updated: '08.23', productId: 'anxi-benshan' },
+  { id: 'SKU-ANX-04', name: '西坪 · 春日茶样', spec: '10g × 3 / 体验装', category: '茶样', price: 58, stock: 9, status: '库存预警', updated: '08.22', productId: 'anxi-tieguanyin' },
 ];
 
 const regions = [
@@ -41,14 +49,18 @@ function Icon({ name, size = 18 }: { name: 'search' | 'cart' | 'user' | 'arrow' 
 export default function SiteShell({ initialView, productId }: { initialView: View; productId?: string }) {
   const [view, setView] = useState<View>(initialView);
   const [selectedProduct, setSelectedProduct] = useState<Product>(products.find((p) => p.id === productId) ?? products[0]);
-  const [cart, setCart] = useState<Record<string, number>>(() => {
-    if (typeof window === 'undefined') return {};
-    try { return JSON.parse(localStorage.getItem('tea-record-cart') ?? '{}'); } catch { return {}; }
-  });
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const cartHydratedRef = useRef(false);
   const [explored, setExplored] = useState(false);
   const [query, setQuery] = useState('');
 
-  useEffect(() => { localStorage.setItem('tea-record-cart', JSON.stringify(cart)); }, [cart]);
+  useEffect(() => {
+    let savedCart: Record<string, number> = {};
+    try { savedCart = JSON.parse(localStorage.getItem('tea-record-cart') ?? '{}'); } catch { savedCart = {}; }
+    const hydrationFrame = window.setTimeout(() => { setCart(savedCart); cartHydratedRef.current = true; }, 0);
+    return () => window.clearTimeout(hydrationFrame);
+  }, []);
+  useEffect(() => { if (cartHydratedRef.current) localStorage.setItem('tea-record-cart', JSON.stringify(cart)); }, [cart]);
 
   const cartCount = Object.values(cart).reduce((sum, value) => sum + value, 0);
   const cartProducts = Object.entries(cart).map(([id, quantity]) => ({ product: products.find((item) => item.id === id) ?? products[0], quantity }));
@@ -83,7 +95,7 @@ export default function SiteShell({ initialView, productId }: { initialView: Vie
 
 function ExploreView({ explored, setExplored, navigate, selectedProduct, addToCart }: { explored: boolean; setExplored: (value: boolean) => void; navigate: (view: View, product?: Product) => void; selectedProduct: Product; addToCart: (product: Product) => void }) {
   return <>
-    <section className="explore-hero" aria-labelledby="explore-title"><div className="hero-topline"><span>TEA ATLAS / 01</span><span>安溪样板 · 地图模式</span></div><div className="hero-copy"><span className="eyebrow">探索茶的来处</span><h1 id="explore-title">以地寻茶<span>TEA, FOUND BY PLACE</span></h1><p>把一杯茶放回山脉、云雾与人的日常里。先从安溪开始，沿着产地和工艺，找到属于你的那一泡。</p><div className="hero-actions"><button className="primary-button" onClick={() => setExplored(true)}>{explored ? '已定位安溪' : '开始探索'} <Icon name="arrow" size={16} /></button><button className="ghost-button" onClick={() => navigate('mall')}>进入茶集</button><button className="hero-text-button" onClick={() => navigate('dashboard')}><Icon name="chart" size={15} /> 查看经营看板</button></div><div className="hero-footnote"><strong>· 12°58′N</strong><span>福建 · 泉州 · 安溪</span></div></div><div className="map-stage" aria-label="安溪茶区示意地图"><div className="map-grid" /><div className="map-landmass" /><div className="map-coast" /><div className="map-route" /><div className="map-marker marker-anz"><span>茶</span></div><div className="map-marker marker-quanzhou" /><div className="map-marker marker-wuyi" /><span className="map-label label-anz">安溪茶区</span><span className="map-label label-fujian">福建</span><div className="map-control-stack"><button className="map-control" aria-label="放大地图"><Icon name="plus" /></button><button className="map-control" aria-label="缩小地图"><Icon name="minus" /></button><button className="map-control" aria-label="定位安溪"><Icon name="pin" /></button></div><div className="map-caption"><strong>{explored ? '已抵达：安溪' : '中国 · 茶区总览'}</strong><span>{explored ? '沿着山路继续查看工艺和茶园' : '拖动、缩放，或从一条茶路开始'}</span></div></div><aside className="info-panel" aria-label="安溪茶区信息"><div className="panel-kicker"><span>当前茶区 / L4</span><span>DEMO DATA</span></div><h2>安溪县</h2><p>闽南乌龙的重要产区，海拔与雾气共同塑造了铁观音清锐、细密的香气轮廓。</p><div className="fact-list"><div className="fact"><span>代表茶</span><strong>铁观音</strong></div><div className="fact"><span>样板茶园</span><strong>3 处</strong></div><div className="fact"><span>可追溯</span><strong>100%</strong></div></div><div className="panel-actions"><button className="ghost-button" onClick={() => navigate('trace', selectedProduct)}>看茶路</button><button className="primary-button" onClick={() => navigate('mall')}>看茶集 <Icon name="arrow" size={15} /></button></div></aside><div className="explore-layers" aria-label="地图层级"><button className="layer-pill active">安溪</button><button className="layer-pill">泉州</button><button className="layer-pill">福建</button><button className="layer-pill">中国</button><button className="layer-pill">茶区知识</button></div></section>
+    <section className="explore-hero" aria-labelledby="explore-title"><div className="hero-topline"><span>TEA ATLAS / 01</span><span>安溪样板 · 地图模式</span></div><div className="hero-copy"><span className="eyebrow">探索茶的来处</span><h1 id="explore-title">以地寻茶<span>TEA, FOUND BY PLACE</span></h1><p>把一杯茶放回山脉、云雾与人的日常里。先从安溪开始，沿着产地和工艺，找到属于你的那一泡。</p><div className="hero-actions"><button className="primary-button" onClick={() => setExplored(true)}>{explored ? '已定位安溪' : '开始探索'} <Icon name="arrow" size={16} /></button><button className="ghost-button" onClick={() => navigate('mall')}>进入茶集</button><button className="hero-text-button" onClick={() => navigate('dashboard')}><Icon name="chart" size={15} /> 查看店铺看板</button></div><div className="hero-footnote"><strong>· 12°58′N</strong><span>福建 · 泉州 · 安溪</span></div></div><div className="map-stage" aria-label="安溪茶区示意地图"><div className="map-grid" /><div className="map-landmass" /><div className="map-coast" /><div className="map-route" /><div className="map-marker marker-anz"><span>茶</span></div><div className="map-marker marker-quanzhou" /><div className="map-marker marker-wuyi" /><span className="map-label label-anz">安溪茶区</span><span className="map-label label-fujian">福建</span><div className="map-control-stack"><button className="map-control" aria-label="放大地图"><Icon name="plus" /></button><button className="map-control" aria-label="缩小地图"><Icon name="minus" /></button><button className="map-control" aria-label="定位安溪"><Icon name="pin" /></button></div><div className="map-caption"><strong>{explored ? '已抵达：安溪' : '中国 · 茶区总览'}</strong><span>{explored ? '沿着山路继续查看工艺和茶园' : '拖动、缩放，或从一条茶路开始'}</span></div></div><aside className="info-panel" aria-label="安溪茶区信息"><div className="panel-kicker"><span>当前茶区 / L4</span><span>DEMO DATA</span></div><h2>安溪县</h2><p>闽南乌龙的重要产区，海拔与雾气共同塑造了铁观音清锐、细密的香气轮廓。</p><div className="fact-list"><div className="fact"><span>代表茶</span><strong>铁观音</strong></div><div className="fact"><span>样板茶园</span><strong>3 处</strong></div><div className="fact"><span>可追溯</span><strong>100%</strong></div></div><div className="panel-actions"><button className="ghost-button" onClick={() => navigate('trace', selectedProduct)}>看茶路</button><button className="primary-button" onClick={() => navigate('mall')}>看茶集 <Icon name="arrow" size={15} /></button></div></aside><div className="explore-layers" aria-label="地图层级"><button className="layer-pill active">安溪</button><button className="layer-pill">泉州</button><button className="layer-pill">福建</button><button className="layer-pill">中国</button><button className="layer-pill">茶区知识</button></div></section>
     <LeadershipSnapshot navigate={navigate} />
     <section className="content-section" aria-labelledby="regions-title"><div className="section-heading"><div><span className="eyebrow">从一片叶子开始</span><h2 id="regions-title">四大茶区，四种山场性格</h2></div><p>先从可验证的样板开始，逐步展开茶区、工艺和人的故事。</p></div><div className="region-grid">{regions.map((region, index) => <article className="region-card" key={region.name}><small>{region.code}</small><div className="region-icon"><Icon name={index === 0 ? 'leaf' : 'pin'} size={19} /></div><h3>{region.name}</h3><p>{region.note}<br /><strong>{region.tea}</strong></p></article>)}</div></section>
     <section className="content-section" aria-labelledby="daily-title"><div className="section-heading"><div><span className="eyebrow">今日茶集</span><h2 id="daily-title">把安溪带回家</h2></div><button className="ghost-button" onClick={() => navigate('mall')}>查看全部 <Icon name="arrow" size={15} /></button></div><div className="product-grid">{products.map((product) => <ProductCard key={product.id} product={product} navigate={navigate} addToCart={() => addToCart(product)} />)}</div></section>
@@ -92,7 +104,7 @@ function ExploreView({ explored, setExplored, navigate, selectedProduct, addToCa
 
 function LeadershipSnapshot({ navigate }: { navigate: (view: View, product?: Product) => void }) {
   return <section className="leadership-snapshot" aria-labelledby="snapshot-title">
-    <div className="snapshot-heading"><div><span className="eyebrow">旗舰版 / EXECUTIVE SNAPSHOT</span><h2 id="snapshot-title">一眼看懂茶录的增长逻辑</h2></div><button className="ghost-button" onClick={() => navigate('dashboard')}>打开完整驾驶舱 <Icon name="arrow" size={15} /></button></div>
+    <div className="snapshot-heading"><div><span className="eyebrow">旗舰版 / EXECUTIVE SNAPSHOT</span><h2 id="snapshot-title">一眼看懂茶录的增长逻辑</h2></div><button className="ghost-button" onClick={() => navigate('dashboard')}>打开店铺看板 <Icon name="arrow" size={15} /></button></div>
     <div className="snapshot-grid">
       <article className="snapshot-card snapshot-card--hero"><div className="snapshot-card-top"><span>品牌资产</span><Icon name="spark" size={18} /></div><strong>从产地到茶集</strong><p>把一段茶路拆成可理解、可验证、可复购的内容资产。</p><div className="snapshot-flow"><span>山场</span><i>→</i><span>茶园</span><i>→</i><span>工艺</span><i>→</i><span>茶集</span></div></article>
       <article className="snapshot-card"><div className="snapshot-card-top"><span>茶区覆盖</span><Icon name="pin" size={18} /></div><strong>12</strong><p>重点茶区样板节点</p><div className="mini-bars" aria-hidden="true"><i style={{ height: '42%' }} /><i style={{ height: '58%' }} /><i style={{ height: '52%' }} /><i style={{ height: '76%' }} /><i style={{ height: '88%' }} /><i style={{ height: '68%' }} /><i style={{ height: '96%' }} /></div></article>
@@ -103,11 +115,42 @@ function LeadershipSnapshot({ navigate }: { navigate: (view: View, product?: Pro
 }
 
 function DashboardView({ navigate }: { navigate: (view: View, product?: Product) => void }) {
+  const [workspaceTab, setWorkspaceTab] = useState<'overview' | 'products' | 'store'>('overview');
+  const [storeOnline, setStoreOnline] = useState(true);
+  const [storeEditMode, setStoreEditMode] = useState(false);
+  const [storeName, setStoreName] = useState('溪谷制茶所 · 安溪旗舰店');
+  const [storeDescription, setStoreDescription] = useState('把安溪山场、工艺与一盏茶的日常，做成可以被理解、被复购的茶路。');
+  const [storeHours, setStoreHours] = useState('每日 09:00 — 22:00');
+  const [inventory, setInventory] = useState<StoreSku[]>(initialStoreSkus);
+  const [skuQuery, setSkuQuery] = useState('');
+  const [selectedSkuId, setSelectedSkuId] = useState(initialStoreSkus[0].id);
+  const [actionMessage, setActionMessage] = useState('');
+  const filteredInventory = useMemo(() => inventory.filter((sku) => `${sku.id}${sku.name}${sku.spec}${sku.category}`.toLowerCase().includes(skuQuery.toLowerCase())), [inventory, skuQuery]);
+  const selectedSku = inventory.find((sku) => sku.id === selectedSkuId) ?? inventory[0];
+  const lowStockCount = inventory.filter((sku) => sku.status === '库存预警').length;
+
+  function notify(message: string) { setActionMessage(message); }
+  function replenishSku(skuId: string) {
+    setInventory((current) => current.map((sku) => sku.id === skuId ? { ...sku, stock: sku.stock + 10, status: '在售', updated: '刚刚' } : sku));
+    const sku = inventory.find((item) => item.id === skuId);
+    if (sku) notify(`${sku.name} 已补充 10 件库存`);
+  }
+  function toggleSkuStatus(skuId: string) {
+    setInventory((current) => current.map((sku) => sku.id === skuId ? { ...sku, status: sku.status === '已下架' ? '在售' : '已下架', updated: '刚刚' } : sku));
+    const sku = inventory.find((item) => item.id === skuId);
+    if (sku) notify(`${sku.name} 已${sku.status === '已下架' ? '重新上架' : '下架'}`);
+  }
+  function addSku() {
+    const nextSku: StoreSku = { id: `SKU-ANX-${String(inventory.length + 1).padStart(2, '0')}`, name: '山场限定 · 春日茶样', spec: '10g × 3 / 体验装', category: '茶样', price: 68, stock: 0, status: '草稿', updated: '刚刚', productId: 'anxi-tieguanyin' };
+    setInventory((current) => [...current, nextSku]); setSelectedSkuId(nextSku.id); setWorkspaceTab('products'); notify('已新建一个 SKU 草稿，可继续补充库存');
+  }
   return <>
     <section className="dashboard-hero" aria-labelledby="dashboard-title">
-      <div className="dashboard-hero-copy"><span className="eyebrow">TEA RECORD / INTELLIGENCE</span><h1 id="dashboard-title">茶录品牌驾驶舱</h1><p>用一张看板，把茶区覆盖、溯源可信度、内容热度与茶集转化放在同一条叙事线上。</p><div className="dashboard-hero-actions"><button className="primary-button" onClick={() => navigate('mall')}>查看茶集 <Icon name="arrow" size={15} /></button><button className="ghost-button" onClick={() => navigate('trace', products[0])}>打开溯源样板</button></div></div>
-      <div className="dashboard-live-card"><div className="live-card-top"><span className="live-indicator"><i />样板状态</span><span>2026.08 · Q3</span></div><div className="live-score"><strong>94</strong><span>品牌内容完成度<br /><b>较上期 +12.8%</b></span></div><div className="live-card-bottom"><span><Icon name="clock" size={14} /> 最近更新 08:42</span><span><Icon name="shield" size={14} /> 数据可追溯</span></div></div>
+      <div className="dashboard-hero-copy"><span className="eyebrow">TEA RECORD / STORE OPS</span><h1 id="dashboard-title">店铺看板</h1><p>把店铺资料、商品 SKU、库存状态和茶路转化放在一张可操作的经营台上。</p><div className="store-identity-chip"><span className="store-avatar">溪</span><span><strong>{storeName}</strong><small>安溪 · 西坪 · 店铺编号 AX-068</small></span><b className={storeOnline ? 'store-state store-state--online' : 'store-state store-state--offline'}>{storeOnline ? '营业中' : '已打烊'}</b></div><div className="dashboard-hero-actions"><button className="primary-button" onClick={() => setWorkspaceTab('products')}>管理商品 <Icon name="stack" size={15} /></button><button className="ghost-button" onClick={() => setWorkspaceTab('store')}>店铺详情</button><button className="hero-text-button" onClick={() => navigate('mall')}><Icon name="arrow" size={15} /> 查看茶集</button></div></div>
+      <div className="dashboard-live-card"><div className="live-card-top"><span className="live-indicator"><i />虚拟样板店铺</span><span>2026.08 · Q3</span></div><div className="live-score"><strong>94</strong><span>店铺经营完成度<br /><b>较上期 +12.8%</b></span></div><button className={storeOnline ? 'store-toggle store-toggle--on' : 'store-toggle'} aria-pressed={storeOnline} onClick={() => { setStoreOnline((online) => !online); notify(storeOnline ? '店铺已切换为休息中' : '店铺已恢复营业'); }}><span className="store-toggle-knob" />{storeOnline ? '营业中 · 点击打烊' : '已打烊 · 点击营业'}</button><div className="live-card-bottom"><span><Icon name="clock" size={14} /> 最近更新 08:42</span><span><Icon name="shield" size={14} /> 数据可追溯</span></div></div>
     </section>
+
+    <nav className="dashboard-tabs" aria-label="店铺看板模块"><button className={workspaceTab === 'overview' ? 'active' : ''} aria-current={workspaceTab === 'overview' ? 'page' : undefined} onClick={() => setWorkspaceTab('overview')}><Icon name="chart" size={15} />经营总览</button><button className={workspaceTab === 'products' ? 'active' : ''} aria-current={workspaceTab === 'products' ? 'page' : undefined} onClick={() => setWorkspaceTab('products')}><Icon name="stack" size={15} />商品与 SKU <span>{inventory.length}</span></button><button className={workspaceTab === 'store' ? 'active' : ''} aria-current={workspaceTab === 'store' ? 'page' : undefined} onClick={() => setWorkspaceTab('store')}><Icon name="pin" size={15} />店铺资料</button></nav>
 
     <section className="dashboard-stat-grid" aria-label="核心经营指标">
       <article className="dashboard-stat"><div><span>重点茶区</span><Icon name="pin" size={17} /></div><strong>12</strong><small><b>+3</b> 本季度新增样板</small></article>
@@ -121,14 +164,58 @@ function DashboardView({ navigate }: { navigate: (view: View, product?: Product)
       <aside className="dashboard-panel coverage-panel"><div className="dashboard-panel-head"><div><span className="panel-label">REGION COVERAGE / L4</span><h2>茶区覆盖</h2></div><button className="icon-button" aria-label="查看茶区地图" onClick={() => navigate('explore')}><Icon name="arrow" size={16} /></button></div><p className="panel-description">先把样板做深，再把故事复制到更多山场。</p><div className="coverage-list"><div className="coverage-item"><div><span>安溪 · 西坪</span><b>96%</b></div><div className="coverage-bar"><i style={{ width: '96%' }} /></div><small>茶园 / 工艺 / 批次</small></div><div className="coverage-item"><div><span>安溪 · 感德</span><b>82%</b></div><div className="coverage-bar"><i style={{ width: '82%' }} /></div><small>茶园 / 工艺</small></div><div className="coverage-item"><div><span>武夷 · 慧苑</span><b>71%</b></div><div className="coverage-bar"><i style={{ width: '71%' }} /></div><small>产地 / 茶园</small></div><div className="coverage-item"><div><span>凤凰 · 乌岽</span><b>58%</b></div><div className="coverage-bar"><i style={{ width: '58%' }} /></div><small>产地建档中</small></div></div><button className="text-link" onClick={() => navigate('explore')}>打开茶区地图 <Icon name="arrow" size={14} /></button></aside>
     </section>
 
-    <section className="dashboard-lower-grid" aria-label="品牌运营信号">
+    <section className="dashboard-lower-grid" aria-label="店铺经营信号">
       <article className="dashboard-panel score-panel"><div className="dashboard-panel-head"><div><span className="panel-label">TRUST INDEX / SAMPLE</span><h2>可信度指数</h2></div><Icon name="shield" size={19} /></div><div className="score-content"><div className="score-ring"><span>94<small>%</small></span></div><div><strong>链路清晰</strong><p>每一个关键节点都有来源说明、状态标识和下一步入口。</p><span className="positive-chip"><Icon name="spark" size={13} /> 高于行业样板均值</span></div></div></article>
       <article className="dashboard-panel timeline-panel"><div className="dashboard-panel-head"><div><span className="panel-label">LATEST JOURNEY / LIVE</span><h2>最新茶路</h2></div><button className="text-link" onClick={() => navigate('trace', products[0])}>查看全部 <Icon name="arrow" size={14} /></button></div><div className="timeline"><div className="timeline-row"><span className="timeline-time">08:42</span><i className="timeline-dot" /><div><strong>安溪 · 西坪</strong><span>完成 2026 春季批次建档</span></div><b>已完成</b></div><div className="timeline-row"><span className="timeline-time">昨天</span><i className="timeline-dot timeline-dot--amber" /><div><strong>云岭 · 清香铁观音</strong><span>新增一条可回溯茶路</span></div><b>已上线</b></div><div className="timeline-row"><span className="timeline-time">08.23</span><i className="timeline-dot timeline-dot--muted" /><div><strong>感德 · 古厝茶作</strong><span>工艺节点进入样板复核</span></div><b>复核中</b></div></div></article>
       <article className="dashboard-panel signal-panel"><div className="dashboard-panel-head"><div><span className="panel-label">NEXT BEST ACTION</span><h2>下一步信号</h2></div><Icon name="spark" size={19} /></div><div className="signal-card"><span>优先级 01</span><strong>补齐感德茶园影像</strong><p>完成后，溯源完整度预计提升至 <b>99.1%</b>。</p><button className="text-link" onClick={() => navigate('trace', products[1])}>查看节点 <Icon name="arrow" size={14} /></button></div><div className="signal-card signal-card--muted"><span>优先级 02</span><strong>上线茶路故事卡</strong><p>把高热度内容导向精选茶集。</p></div></article>
     </section>
 
-    <section className="dashboard-cta"><div><span className="eyebrow">下一阶段 / NEXT RELEASE</span><h2>把一张地图，变成一套品牌资产。</h2><p>安溪只是第一站。茶录已经把“产地叙事、可信溯源、茶集转化”串成可复制的产品骨架。</p></div><button className="primary-button" onClick={() => navigate('mall')}>查看代表茶品 <Icon name="arrow" size={15} /></button></section>
+    <StoreOperationsPanel tab={workspaceTab} storeOnline={storeOnline} setStoreOnline={setStoreOnline} storeEditMode={storeEditMode} setStoreEditMode={setStoreEditMode} storeName={storeName} setStoreName={setStoreName} storeDescription={storeDescription} setStoreDescription={setStoreDescription} storeHours={storeHours} setStoreHours={setStoreHours} inventory={inventory} filteredInventory={filteredInventory} skuQuery={skuQuery} setSkuQuery={setSkuQuery} selectedSku={selectedSku} selectedSkuId={selectedSkuId} setSelectedSkuId={setSelectedSkuId} lowStockCount={lowStockCount} setWorkspaceTab={setWorkspaceTab} notify={notify} replenishSku={replenishSku} toggleSkuStatus={toggleSkuStatus} addSku={addSku} navigate={navigate} />
+    {actionMessage && <div className="dashboard-toast" role="status"><span className="status-dot" />{actionMessage}<button aria-label="关闭提示" onClick={() => setActionMessage('')}>×</button></div>}
+    <section className="dashboard-cta"><div><span className="eyebrow">下一阶段 / NEXT RELEASE</span><h2>把一张地图，变成一套店铺资产。</h2><p>安溪只是第一站。茶录已经把“产地叙事、可信溯源、商品管理、茶集转化”串成可复制的店铺骨架。</p></div><button className="primary-button" onClick={() => navigate('mall')}>查看代表茶品 <Icon name="arrow" size={15} /></button></section>
   </>;
+}
+
+type DashboardTab = 'overview' | 'products' | 'store';
+type StoreOperationsProps = {
+  tab: DashboardTab;
+  storeOnline: boolean;
+  setStoreOnline: (value: boolean | ((current: boolean) => boolean)) => void;
+  storeEditMode: boolean;
+  setStoreEditMode: (value: boolean) => void;
+  storeName: string;
+  setStoreName: (value: string) => void;
+  storeDescription: string;
+  setStoreDescription: (value: string) => void;
+  storeHours: string;
+  setStoreHours: (value: string) => void;
+  inventory: StoreSku[];
+  filteredInventory: StoreSku[];
+  skuQuery: string;
+  setSkuQuery: (value: string) => void;
+  selectedSku: StoreSku;
+  selectedSkuId: string;
+  setSelectedSkuId: (value: string) => void;
+  lowStockCount: number;
+  setWorkspaceTab: (value: DashboardTab) => void;
+  notify: (message: string) => void;
+  replenishSku: (skuId: string) => void;
+  toggleSkuStatus: (skuId: string) => void;
+  addSku: () => void;
+  navigate: (view: View, product?: Product) => void;
+};
+
+function StoreOperationsPanel({ tab, storeOnline, setStoreOnline, storeEditMode, setStoreEditMode, storeName, setStoreName, storeDescription, setStoreDescription, storeHours, setStoreHours, inventory, filteredInventory, skuQuery, setSkuQuery, selectedSku, selectedSkuId, setSelectedSkuId, lowStockCount, setWorkspaceTab, notify, replenishSku, toggleSkuStatus, addSku, navigate }: StoreOperationsProps) {
+  return <section className="store-ops-section" aria-label="店铺经营操作区">
+    <div className="store-ops-header"><div><span className="eyebrow">STORE WORKSPACE / DEMO</span><h2>{tab === 'products' ? '商品与 SKU' : tab === 'store' ? '店铺资料' : '店铺经营总览'}</h2></div><span className="demo-badge">虚拟样板店铺 · 可交互</span></div>
+    {tab === 'overview' && <div className="store-overview-grid">
+      <article className="store-profile-card"><div className="store-profile-head"><div className="store-avatar store-avatar--large">溪</div><div><span className="panel-label">STORE PROFILE / AX-068</span><h3>{storeName}</h3><p>安溪 · 西坪 · 溪谷制茶所</p></div><span className={storeOnline ? 'store-state store-state--online' : 'store-state store-state--offline'}>{storeOnline ? '营业中' : '已打烊'}</span></div><p className="store-profile-description">{storeDescription}</p><div className="store-tags"><span>安溪乌龙</span><span>可溯源</span><span>支持茶路</span></div><div className="store-profile-actions"><button className="ghost-button" onClick={() => setWorkspaceTab('store')}>编辑店铺</button><button className="primary-button" onClick={() => setWorkspaceTab('products')}>管理 {inventory.length} 个 SKU <Icon name="stack" size={14} /></button></div></article>
+      <article className="store-quick-card"><div className="dashboard-panel-head"><div><span className="panel-label">TODAY / ACTIONS</span><h3>今日运营</h3></div><Icon name="pulse" size={19} /></div><div className="quick-action-row"><span className="quick-action-icon"><Icon name="stack" size={16} /></span><div><strong>{lowStockCount} 个 SKU 库存预警</strong><small>建议优先补充浓香铁观音</small></div><button className="text-link" onClick={() => setWorkspaceTab('products')}>处理</button></div><div className="quick-action-row"><span className="quick-action-icon"><Icon name="shield" size={16} /></span><div><strong>3 条溯源内容待复核</strong><small>完成后店铺可信度 +2.4%</small></div><button className="text-link" onClick={() => { setWorkspaceTab('store'); notify('已打开店铺资料，可继续完善内容'); }}>查看</button></div><div className="quick-action-row"><span className="quick-action-icon"><Icon name="clock" size={16} /></span><div><strong>营业时间 {storeHours}</strong><small>当前状态可由店主手动切换</small></div><button className={storeOnline ? 'quick-toggle quick-toggle--on' : 'quick-toggle'} onClick={() => { setStoreOnline((online) => !online); notify(storeOnline ? '店铺已切换为休息中' : '店铺已恢复营业'); }}>{storeOnline ? '营业中' : '打烊'}</button></div></article>
+      <article className="sku-health-card"><div className="dashboard-panel-head"><div><span className="panel-label">SKU HEALTH / LIVE</span><h3>商品健康度</h3></div><button className="text-link" onClick={() => setWorkspaceTab('products')}>管理全部 <Icon name="arrow" size={14} /></button></div><div className="sku-health-meter"><span style={{ width: `${Math.max(28, ((inventory.length - lowStockCount) / Math.max(inventory.length, 1)) * 100)}%` }} /></div><div className="sku-health-caption"><strong>{inventory.length - lowStockCount}/{inventory.length}</strong><span>SKU 正常在售</span></div><div className="sku-preview-list">{inventory.slice(0, 3).map((sku) => <button className="sku-preview-row" key={sku.id} onClick={() => { setSelectedSkuId(sku.id); setWorkspaceTab('products'); }}><span className="mini-art">茶</span><span><strong>{sku.name}</strong><small>{sku.id} · {sku.stock} 件</small></span><span className={`sku-status sku-status--${sku.status === '在售' ? 'live' : sku.status === '库存预警' ? 'warning' : 'draft'}`}>{sku.status}</span></button>)}</div></article>
+    </div>}
+    {tab === 'products' && <div className="sku-workspace"><div className="sku-table-panel dashboard-panel"><div className="sku-toolbar"><div><span className="panel-label">INVENTORY / SKU MANAGER</span><h3>商品与 SKU 管理</h3><p>用真实店铺工作流管理虚拟样板商品。</p></div><div className="sku-toolbar-actions"><label className="search-box sku-search"><Icon name="search" size={16} /><span className="sr-only">搜索 SKU</span><input value={skuQuery} onChange={(event) => setSkuQuery(event.target.value)} placeholder="搜名称、SKU 或规格" /></label><button className="primary-button" onClick={addSku}>新增 SKU <span aria-hidden="true">＋</span></button></div></div><div className="sku-table-scroll"><div className="sku-table" role="table" aria-label="店铺商品 SKU 列表"><div className="sku-table-row sku-table-head" role="row"><span>商品 / SKU</span><span>状态</span><span>售价</span><span>库存</span><span>操作</span></div>{filteredInventory.map((sku) => <div className={`sku-table-row ${selectedSkuId === sku.id ? 'is-selected' : ''}`} role="row" key={sku.id}><div className="sku-name-cell"><strong>{sku.name}</strong><small>{sku.id} · {sku.spec}</small></div><span className={`sku-status sku-status--${sku.status === '在售' ? 'live' : sku.status === '库存预警' ? 'warning' : sku.status === '已下架' ? 'offline' : 'draft'}`}>{sku.status}</span><strong className="sku-price">¥{sku.price}</strong><span className={sku.stock < 20 ? 'sku-stock sku-stock--low' : 'sku-stock'}>{sku.stock}</span><div className="sku-row-actions"><button className="mini-action" onClick={() => setSelectedSkuId(sku.id)}>详情</button><button className="mini-action mini-action--primary" onClick={() => replenishSku(sku.id)}>+10</button></div></div>)}</div></div>{filteredInventory.length === 0 && <div className="sku-empty">没有找到匹配 SKU，试试“铁观音”或“ANX”。</div>}<div className="sku-table-foot"><span>共 {filteredInventory.length} 条结果 · 最后同步刚刚</span><span>所有数据均为演示</span></div></div><aside className="sku-detail-card dashboard-panel"><div className="dashboard-panel-head"><div><span className="panel-label">SKU DETAIL / SELECTED</span><h3>商品详情</h3></div><Icon name="stack" size={19} /></div><div className="sku-detail-art"><div className="tea-jar" /></div><h4>{selectedSku.name}</h4><p>{selectedSku.id} · {selectedSku.spec}</p><dl className="sku-detail-facts"><div><dt>分类</dt><dd>{selectedSku.category}</dd></div><div><dt>售价</dt><dd>¥{selectedSku.price}</dd></div><div><dt>库存</dt><dd className={selectedSku.stock < 20 ? 'sku-stock--low' : ''}>{selectedSku.stock} 件</dd></div><div><dt>更新</dt><dd>{selectedSku.updated}</dd></div></dl><div className="sku-detail-actions"><button className="primary-button" onClick={() => replenishSku(selectedSku.id)}>补库存 +10</button><button className="ghost-button" onClick={() => toggleSkuStatus(selectedSku.id)}>{selectedSku.status === '已下架' ? '重新上架' : '下架商品'}</button><button className="text-link" onClick={() => { const product = products.find((item) => item.id === selectedSku.productId); if (product) navigate('product', product); }}>查看商品页 <Icon name="arrow" size={14} /></button></div></aside></div>}
+    {tab === 'store' && <div className="store-details-layout"><article className="store-form-card dashboard-panel"><div className="dashboard-panel-head"><div><span className="panel-label">STORE PROFILE / EDITABLE</span><h3>店铺详情</h3></div><button className="ghost-button" onClick={() => setStoreEditMode(!storeEditMode)}>{storeEditMode ? '取消编辑' : '编辑资料'}</button></div>{storeEditMode ? <div className="store-form"><label>店铺名称<input value={storeName} onChange={(event) => setStoreName(event.target.value)} /></label><label>店铺介绍<textarea rows={4} value={storeDescription} onChange={(event) => setStoreDescription(event.target.value)} /></label><label>营业时间<input value={storeHours} onChange={(event) => setStoreHours(event.target.value)} /></label><div className="store-form-actions"><button className="primary-button" onClick={() => { setStoreEditMode(false); notify('店铺资料已保存（演示）'); }}>保存资料</button><button className="ghost-button" onClick={() => setStoreEditMode(false)}>稍后再改</button></div></div> : <div className="store-detail-read"><div className="store-detail-title"><span className="store-avatar store-avatar--large">溪</span><div><h4>{storeName}</h4><p>店铺编号 AX-068 · 安溪县西坪镇</p></div></div><div className="store-detail-copy"><span>店铺介绍</span><p>{storeDescription}</p></div><div className="store-detail-grid"><div><span>营业时间</span><strong>{storeHours}</strong></div><div><span>店铺评分</span><strong>4.9 / 5.0</strong></div><div><span>服务承诺</span><strong>48 小时内发货</strong></div><div><span>溯源状态</span><strong className="positive-text">已通过样板核验</strong></div></div></div>}</article><aside className="store-health-card dashboard-panel"><div className="dashboard-panel-head"><div><span className="panel-label">STORE HEALTH / SAMPLE</span><h3>店铺状态</h3></div><Icon name="shield" size={19} /></div><div className="store-health-score"><strong>96</strong><span>店铺完整度<br /><b>高于同类样板 8.2%</b></span></div><div className="health-check-list"><span><i />基础资料完整</span><span><i />3 个商品可溯源</span><span><i />营业状态已同步</span></div><button className={storeOnline ? 'store-toggle store-toggle--on' : 'store-toggle'} onClick={() => { setStoreOnline((online) => !online); notify(storeOnline ? '店铺已切换为休息中' : '店铺已恢复营业'); }}><span className="store-toggle-knob" />{storeOnline ? '营业中 · 点击打烊' : '已打烊 · 点击营业'}</button><button className="ghost-button store-export-button" onClick={() => notify('店铺资料导出任务已创建（演示）')}>导出店铺资料</button></aside></div>}
+  </section>;
 }
 
 function MallView({ query, setQuery, products: shownProducts, navigate, addToCart }: { query: string; setQuery: (value: string) => void; products: Product[]; navigate: (view: View, product?: Product) => void; addToCart: (product: Product) => void }) {
