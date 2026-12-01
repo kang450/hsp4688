@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 
-type View = 'explore' | 'dashboard' | 'mall' | 'me' | 'cart' | 'product' | 'trace' | 'shop';
+type View = 'explore' | 'dashboard' | 'mall' | 'me' | 'cart' | 'checkout' | 'product' | 'trace' | 'shop';
 type Product = { id: string; name: string; tea: string; origin: string; factory: string; price: number; story: string };
 type StoreSku = { id: string; name: string; spec: string; category: string; price: number; stock: number; status: '在售' | '库存预警' | '草稿' | '已下架'; updated: string; productId: string };
 
@@ -68,11 +69,11 @@ export default function SiteShell({ initialView, productId }: { initialView: Vie
   const filteredProducts = useMemo(() => products.filter((item) => `${item.name}${item.tea}${item.origin}`.includes(query)), [query]);
 
   function navigate(next: View, nextProduct?: Product) {
-    const route = next === 'explore' ? '/' : next === 'dashboard' ? '/dashboard' : next === 'mall' ? '/mall' : next === 'me' ? '/me' : next === 'cart' ? '/cart' : next === 'product' ? `/products/${nextProduct?.id ?? selectedProduct.id}` : next === 'trace' ? `/trace/${nextProduct?.id ?? selectedProduct.id}` : `/shops/${nextProduct?.id ?? 'xigu-tea'}`;
+    const route = next === 'explore' ? '/' : next === 'dashboard' ? '/dashboard' : next === 'mall' ? '/mall' : next === 'me' ? '/me' : next === 'cart' ? '/cart' : next === 'checkout' ? '/checkout' : next === 'product' ? `/products/${nextProduct?.id ?? selectedProduct.id}` : next === 'trace' ? `/trace/${nextProduct?.id ?? selectedProduct.id}` : `/shops/${nextProduct?.id ?? 'xigu-tea'}`;
     window.history.pushState({}, '', route); setView(next); if (nextProduct) setSelectedProduct(nextProduct); window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   useEffect(() => {
-    const onPop = () => { const path = window.location.pathname; const next: View = path.startsWith('/dashboard') ? 'dashboard' : path.startsWith('/mall') ? 'mall' : path.startsWith('/me') ? 'me' : path.startsWith('/cart') ? 'cart' : path.startsWith('/trace') ? 'trace' : path.startsWith('/products') ? 'product' : path.startsWith('/shops') ? 'shop' : 'explore'; setView(next); const id = path.split('/').pop(); if (id) setSelectedProduct(products.find((item) => item.id === id) ?? products[0]); };
+    const onPop = () => { const path = window.location.pathname; const next: View = path.startsWith('/dashboard') ? 'dashboard' : path.startsWith('/mall') ? 'mall' : path.startsWith('/me') ? 'me' : path.startsWith('/cart') ? 'cart' : path.startsWith('/checkout') ? 'checkout' : path.startsWith('/trace') ? 'trace' : path.startsWith('/products') ? 'product' : path.startsWith('/shops') ? 'shop' : 'explore'; setView(next); const id = path.split('/').pop(); if (id && next !== 'checkout') setSelectedProduct(products.find((item) => item.id === id) ?? products[0]); };
     window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop);
   }, []);
   function addToCart(product: Product) { setCart((current) => ({ ...current, [product.id]: (current[product.id] ?? 0) + 1 })); }
@@ -85,6 +86,7 @@ export default function SiteShell({ initialView, productId }: { initialView: Vie
       {view === 'mall' && <MallView query={query} setQuery={setQuery} products={filteredProducts} navigate={navigate} addToCart={addToCart} />}
       {view === 'me' && <ProfileView navigate={navigate} />}
       {view === 'cart' && <CartView items={cartProducts} total={cartTotal} navigate={navigate} />}
+      {view === 'checkout' && <CheckoutView items={cartProducts} total={cartTotal} navigate={navigate} />}
       {view === 'product' && <ProductView product={selectedProduct} navigate={navigate} addToCart={addToCart} />}
       {view === 'trace' && <TraceView product={selectedProduct} navigate={navigate} />}
       {view === 'shop' && <ShopView product={selectedProduct} navigate={navigate} addToCart={addToCart} />}
@@ -231,7 +233,22 @@ function ProfileView({ navigate }: { navigate: (view: View, product?: Product) =
 }
 
 function CartView({ items, total, navigate }: { items: { product: Product; quantity: number }[]; total: number; navigate: (view: View, product?: Product) => void }) {
-  return <><div className="section-heading"><div><span className="eyebrow">茶集 / CART</span><h2>准备好的一壶茶</h2></div><span className="demo-badge">订单仅作演示</span></div>{items.length === 0 ? <div className="empty-state"><div><strong>茶集还是空的</strong><span>去商城挑一款来自安溪的茶吧</span><div style={{ marginTop: 18 }}><button className="primary-button" onClick={() => navigate('mall')}>去逛茶集 <Icon name="arrow" size={15} /></button></div></div></div> : <div className="cart-layout"><section className="cart-card"><h3>已选茶品 · {items.length} 款</h3>{items.map(({ product, quantity }) => <div className="cart-line" key={product.id}><div className="mini-art">茶录</div><div><h4>{product.name}</h4><p>{product.origin} · {quantity} 份</p></div><strong>¥{product.price * quantity}</strong></div>)}</section><aside className="summary-card"><h3>订单摘要</h3><div className="summary-row"><span>茶品小计</span><span>¥{total}</span></div><div className="summary-row"><span>安溪茶路服务</span><span>¥0</span></div><div className="summary-total"><span>合计</span><strong>¥{total}</strong></div><button className="primary-button" style={{ width: '100%', marginTop: 22 }}>确认体验</button></aside></div>}</>;
+  return <><div className="section-heading"><div><span className="eyebrow">茶集 / CART</span><h2>准备好的一壶茶</h2></div><span className="demo-badge">订单仅作演示</span></div>{items.length === 0 ? <div className="empty-state"><div><strong>茶集还是空的</strong><span>去商城挑一款来自安溪的茶吧</span><div style={{ marginTop: 18 }}><button className="primary-button" onClick={() => navigate('mall')}>去逛茶集 <Icon name="arrow" size={15} /></button></div></div></div> : <div className="cart-layout"><section className="cart-card"><h3>已选茶品 · {items.length} 款</h3>{items.map(({ product, quantity }) => <div className="cart-line" key={product.id}><div className="mini-art">茶录</div><div><h4>{product.name}</h4><p>{product.origin} · {quantity} 份</p></div><strong>¥{product.price * quantity}</strong></div>)}</section><aside className="summary-card"><h3>订单摘要</h3><div className="summary-row"><span>茶品小计</span><span>¥{total}</span></div><div className="summary-row"><span>安溪茶路服务</span><span>¥0</span></div><div className="summary-total"><span>合计</span><strong>¥{total}</strong></div><button className="primary-button" style={{ width: '100%', marginTop: 22 }} onClick={() => navigate('checkout')}>进入支付 <Icon name="arrow" size={15} /></button></aside></div>}</>;
+}
+
+function CheckoutView({ items, total, navigate }: { items: { product: Product; quantity: number }[]; total: number; navigate: (view: View, product?: Product) => void }) {
+  const [paymentState, setPaymentState] = useState<'ready' | 'submitted'>('ready');
+  const [qrReady, setQrReady] = useState(true);
+  const orderNumber = 'TR-ANX-260812';
+
+  if (items.length === 0) {
+    return <><button className="ghost-button" onClick={() => navigate('mall')}><span aria-hidden="true">←</span> 返回茶集</button><div className="empty-state" style={{ marginTop: 20 }}><div><strong>还没有待支付的订单</strong><span>先去茶集选择一款来自安溪的茶吧</span><div style={{ marginTop: 18 }}><button className="primary-button" onClick={() => navigate('mall')}>去逛茶集 <Icon name="arrow" size={15} /></button></div></div></div></>;
+  }
+
+  return <><button className="ghost-button" onClick={() => navigate('cart')}><span aria-hidden="true">←</span> 返回订单</button><section className="checkout-page" style={{ marginTop: 20 }} aria-labelledby="checkout-title">
+    <div className="checkout-hero"><div><span className="eyebrow">结算 / PERSONAL QR PAY</span><h1 id="checkout-title">扫码，把这一壶茶带回家。</h1><p>订单已准备好，使用个人收款码完成付款后提交人工核验。金额、订单号和付款提醒都在同一页确认。</p></div><div className="checkout-steps" aria-label="结算步骤"><span className="is-active">01 订单确认</span><i aria-hidden="true">→</i><span className="is-active">02 扫码支付</span><i aria-hidden="true">→</i><span className={paymentState === 'submitted' ? 'is-active' : ''}>03 人工核验</span></div></div>
+    <div className="checkout-layout"><section className="checkout-card checkout-payment-card"><div className="checkout-card-heading"><div><span className="eyebrow">扫码支付 / PAY WITH QR</span><h2>{paymentState === 'submitted' ? '已提交人工核验' : '请使用个人收款码付款'}</h2></div><span className="payment-demo-badge">演示流程</span></div>{paymentState === 'submitted' ? <div className="payment-submitted" role="status" aria-live="polite"><div className="payment-submitted-mark"><Icon name="shield" size={25} /></div><h3>订单已进入人工核验</h3><p>我们已记录订单号 {orderNumber}。实际项目中这里应由店主核对收款记录后更新订单状态。</p><button className="ghost-button" onClick={() => navigate('mall')}>继续逛茶集 <Icon name="arrow" size={15} /></button></div> : <><div className="payment-qr-frame">{qrReady ? <Image className="payment-qr" src="/payment-qr.png" alt={`个人收款码，付款金额为人民币 ${total} 元`} width={240} height={240} onError={() => setQrReady(false)} /> : <div className="payment-qr-placeholder" role="img" aria-label="个人收款码待配置"><div className="qr-placeholder-pattern" aria-hidden="true" /><strong>待配置个人收款码</strong><span>将图片保存为 public/payment-qr.png</span></div>}</div><div className="payment-account"><span className="payment-account-mark">茶</span><div><strong>溪谷制茶所 · 安溪旗舰店</strong><small>个人收款码 · 订单 {orderNumber}</small></div><span className="payment-account-state">人工核验</span></div><div className="payment-note"><Icon name="shield" size={16} /><span>请核对转账金额为 ¥{total}，付款后保留凭证，再点击提交核验。</span></div><button className="primary-button payment-submit-button" onClick={() => setPaymentState('submitted')}>我已完成转账，提交核验 <Icon name="arrow" size={15} /></button><p className="payment-disclaimer">演示环境不会自动确认到账，也不会保存银行卡或支付密码。</p></>}</section><aside className="checkout-card checkout-order-card"><div className="checkout-card-heading"><div><span className="eyebrow">ORDER SUMMARY</span><h2>订单摘要</h2></div><span className="order-number">{orderNumber}</span></div><div className="checkout-lines">{items.map(({ product, quantity }) => <div className="checkout-line" key={product.id}><div className="mini-art">茶录</div><div><strong>{product.name}</strong><span>{product.origin} · {quantity} 份</span></div><b>¥{product.price * quantity}</b></div>)}</div><div className="checkout-total"><div><span>茶品小计</span><strong>¥{total}</strong></div><div><span>安溪茶路服务</span><strong>¥0</strong></div><div className="checkout-total-final"><span>应付合计</span><b>¥{total}</b></div></div><div className="checkout-order-meta"><span>配送方式</span><strong>付款后人工确认</strong><span>订单状态</span><strong>{paymentState === 'submitted' ? '待人工核验' : '待付款'}</strong></div></aside></div>
+  </section></>;
 }
 
 function ProductView({ product, navigate, addToCart }: { product: Product; navigate: (view: View, product?: Product) => void; addToCart: (product: Product) => void }) {
